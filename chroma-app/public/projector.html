@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CHROMA — Projector Output</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+    }
+
+    #output {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    #output canvas {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      image-rendering: auto;
+    }
+
+    #output img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+
+    #status {
+      position: fixed;
+      bottom: 30px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 20px;
+      background: rgba(0, 0, 0, 0.75);
+      border: 1px solid rgba(99, 102, 241, 0.3);
+      border-radius: 8px;
+      color: #6366F1;
+      font-family: system-ui, sans-serif;
+      font-size: 12px;
+      backdrop-filter: blur(8px);
+      opacity: 0;
+      transition: opacity 0.3s;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    #status.show { opacity: 1; }
+
+    #status .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #22C55E;
+      animation: pulse 1.5s infinite;
+    }
+
+    #status .dot.off {
+      background: #EF4444;
+      animation: none;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.3; }
+    }
+
+    .no-signal {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      color: rgba(255, 255, 255, 0.15);
+      font-family: system-ui, sans-serif;
+    }
+
+    .no-signal .icon {
+      width: 64px;
+      height: 64px;
+      border: 2px solid rgba(255, 255, 255, 0.15);
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+    }
+
+    .no-signal .text {
+      font-size: 14px;
+      letter-spacing: 0.05em;
+    }
+
+    .no-signal .hint {
+      font-size: 11px;
+      opacity: 0.6;
+    }
+  </style>
+</head>
+<body>
+  <div id="output">
+    <div class="no-signal" id="placeholder">
+      <div class="icon">⌯</div>
+      <div class="text">CHROMA Output</div>
+      <div class="hint" id="waiting-text">Waiting for signal from CHROMA...</div>
+    </div>
+  </div>
+
+  <div id="status">
+    <span class="dot" id="status-dot"></span>
+    <span id="status-text">Receiving from CHROMA</span>
+    <span id="status-fps" style="margin-left:8px;opacity:0.5">— fps</span>
+  </div>
+
+  <script>
+    (function() {
+      const output = document.getElementById('output');
+      const status = document.getElementById('status');
+      const statusText = document.getElementById('status-text');
+      const statusFps = document.getElementById('status-fps');
+      const statusDot = document.getElementById('status-dot');
+      const placeholder = document.getElementById('placeholder');
+      const waitingText = document.getElementById('waiting-text');
+      let currentImg = null;
+      let currentCanvas = null;
+      let frameCount = 0;
+      let lastFpsTime = performance.now();
+      let hasReceivedFrame = false;
+
+      function showFrame(dataUrl) {
+        // Remove placeholder on first frame
+        if (placeholder) {
+          placeholder.remove();
+        }
+
+        // Use an img element for JPEG data URLs (fast, hardware decoded)
+        if (!currentImg) {
+          currentImg = document.createElement('img');
+          currentImg.alt = 'CHROMA Output';
+          output.prepend(currentImg);
+        }
+        currentImg.src = dataUrl;
+
+        // Show status bar
+        status.classList.add('show');
+        statusDot.className = 'dot';
+        statusText.textContent = 'Receiving from CHROMA';
+        hasReceivedFrame = true;
+
+        // Simple FPS counter
+        frameCount++;
+        const now = performance.now();
+        if (now - lastFpsTime >= 1000) {
+          statusFps.textContent = frameCount + ' fps';
+          frameCount = 0;
+          lastFpsTime = now;
+        }
+      }
+
+      // Listen for postMessage from opener window
+      window.addEventListener('message', (e) => {
+        if (e.origin !== window.location.origin) return;
+        if (!e.data || typeof e.data !== 'object') return;
+
+        if (e.data.type === 'chroma-frame' && e.data.dataUrl) {
+          showFrame(e.data.dataUrl);
+        } else if (e.data.type === 'chroma-fps' && typeof e.data.fps === 'number') {
+          statusFps.textContent = e.data.fps + ' fps';
+        } else if (e.data.type === 'chroma-source-ready') {
+          waitingText.textContent = 'CHROMA connected, waiting for frames...';
+        } else if (e.data.type === 'chroma-source-stopped') {
+          statusText.textContent = 'Source stopped';
+          statusDot.className = 'dot off';
+        }
+      });
+
+      // Signal that projector window is ready
+      try {
+        if (window.opener) {
+          window.opener.postMessage({ type: 'chroma-projector-ready' }, window.location.origin);
+        }
+      } catch(e) {
+        console.warn('[CHROMA Projector] Unable to notify opener', e);
+      }
+
+      // Notify main window when projector window is about to close
+      window.addEventListener('beforeunload', () => {
+        try {
+          if (window.opener) {
+            window.opener.postMessage({ type: 'chroma-projector-unloaded' }, window.location.origin);
+          }
+        } catch(e) {}
+      });
+
+      // Check opener health
+      const checkOpener = setInterval(() => {
+        if (!hasReceivedFrame) return;
+        if (window.opener && window.opener.closed) {
+          statusText.textContent = 'Source disconnected';
+          statusFps.textContent = '';
+          statusDot.className = 'dot off';
+          if (currentImg) {
+            currentImg.style.opacity = '0.3';
+          }
+          clearInterval(checkOpener);
+        }
+      }, 2000);
+
+      // Double click to hide status
+      document.addEventListener('dblclick', () => {
+        status.classList.toggle('show');
+      });
+
+      // Escape to close
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          window.close();
+        }
+      });
+
+      console.log('[CHROMA Projector] Ready and listening for frames');
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+.sidebar {
+  width: 52px;
+  background: var(--bg-surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.sidebar-icons {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 0;
+}
+
+.sidebar-icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  border-radius: 0;
+  transition: color 0.15s, background 0.15s, transform 0.1s;
+  position: relative;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.sidebar-icon:hover {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.sidebar-icon:active {
+  transform: scale(0.93);
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+
+.sidebar-icon:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.sidebar-icon.active {
+  color: var(--accent);
+}
+
+.sidebar-icon.active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  background: var(--accent);
+  border-radius: 0 2px 2px 0;
+}
+
+.sidebar-icon-symbol {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.sidebar-icon-label {
+  font-size: 9px;
+  letter-spacing: 0.03em;
+  font-weight: 500;
+}
+
+.sidebar-bottom {
+  padding-bottom: 8px;
+}
